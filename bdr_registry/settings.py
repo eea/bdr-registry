@@ -3,6 +3,8 @@ import ldap
 import os
 import sys
 
+from django.core.exceptions import ImproperlyConfigured
+
 from django_auth_ldap.config import LDAPSearch
 from bdr_registry.honeypot import honey_pot_value, honey_pot_checker
 
@@ -67,13 +69,24 @@ STATICFILES_FINDERS = (
 
 SITE_URL = env("SITE_URL", "/")
 LOGIN_REDIRECT_URL = SITE_URL
-SECRET_KEY = env("SECRET_KEY", "moo4ge4F")
+SECRET_KEY = env("SECRET_KEY", "")
+if not SECRET_KEY:
+    # No default secret in production: a known key lets anyone forge sessions.
+    if DEBUG or "test" in sys.argv:
+        SECRET_KEY = "insecure-key-for-local-development-only"
+    else:
+        raise ImproperlyConfigured("The SECRET_KEY environment variable is not set.")
 
 ACCOUNTS_PREFIX = ""
 
+# The session and CSRF cookies are only sent over HTTPS (the site is served
+# through a TLS proxy). Off with DEBUG, for local development over HTTP.
+SESSION_COOKIE_SECURE = env("SESSION_COOKIE_SECURE", not DEBUG)
+CSRF_COOKIE_SECURE = env("CSRF_COOKIE_SECURE", not DEBUG)
+
 MIDDLEWARE = [
     "frame.middleware.RequestMiddleware",
-    "frame.middleware.UserMiddleware",
+    "bdr_registry.frame_middleware.UserMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -181,8 +194,19 @@ CACHES = {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "TIMEOUT": 3000,
         "OPTIONS": {"MAX_ENTRIES": 150},
-    }
+    },
+    # Login and password reset attempt counters, shared by the gunicorn workers.
+    "ratelimit": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": env("RATELIMIT_CACHE_DIR", "/tmp/bdr-registry-ratelimit"),
+    },
 }
+
+# Failed logins allowed per username, and password reset requests per account,
+# within RATELIMIT_WINDOW seconds.
+LOGIN_FAILURES_LIMIT = int(env("LOGIN_FAILURES_LIMIT", 10))
+PASSWORD_RESET_REQUESTS_LIMIT = int(env("PASSWORD_RESET_REQUESTS_LIMIT", 3))
+RATELIMIT_WINDOW = int(env("RATELIMIT_WINDOW", 15 * 60))
 
 BDR_REVERSE_PROXY = env("BDR_REVERSE_PROXY", False)
 BDR_SERVER_URL = env("BDR_SERVER_URL", "http://example.com/")
@@ -244,7 +268,9 @@ AUTHENTICATION_BACKENDS = env(
 )
 
 FRAME_URL = env("FRAME_URL", "")
-FRAME_VERIFY_SSL = env("FRAME_VERIFY_SSL", False)
+# The frame response decides who is logged in: verify its certificate.
+FRAME_VERIFY_SSL = env("FRAME_VERIFY_SSL", True)
+FRAME_TIMEOUT = int(env("FRAME_TIMEOUT", 10))
 FRAME_COOKIES = env("FRAME_COOKIES", [])
 USE_ZOPE_LOGIN = env("USE_ZOPE_LOGIN", False)
 
@@ -291,3 +317,9 @@ if "test" in sys.argv:
     # pop 'django.contrib.auth.middleware.RemoteUserMiddleware'
     MIDDLEWARE = MIDDLEWARE[:-1]
     CAPTCHA_TEST_MODE = True
+    # the test client talks plain HTTP
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = False
+    CACHES["ratelimit"] = {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "ratelimit-tests",
+    }

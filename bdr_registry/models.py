@@ -126,8 +126,19 @@ class Account(models.Model):
         return self.uid
 
     def set_random_password(self):
-        self.password = generate_key(size=8)
+        """A random password for the LDAP account, until its owner sets one
+        through a set-password link. Kept on this instance for the LDAP sync
+        only, never stored (see save) nor e-mailed."""
+        self.password = generate_key(size=20)
         self.save()
+
+    def save(self, *args, **kwargs):
+        # Passwords live only in LDAP, never in this database.
+        password, self.password = self.password, None
+        try:
+            super().save(*args, **kwargs)
+        finally:
+            self.password = password
 
     @property
     def exists_in_ldap(self):

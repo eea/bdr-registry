@@ -6,7 +6,6 @@ from django.test.utils import override_settings
 from bdr_management.tests import base, factories
 from bdr_registry.models import Company, Account
 
-
 LdapEditorResetPassMock = Mock()
 LdapEditorResetPassMock.create_account.return_value = False
 LdapEditorResetPassMock.reset_password.return_value = True
@@ -64,7 +63,8 @@ class CompanyResetPasswordTests(base.BaseWebTest):
         self.assertRedirects(resp, success_url)
         resp = resp.follow()
         org = self.assertObjectInDatabase("Company", app="bdr_registry", pk=org.pk)
-        self.assertIsNotNone(org.account.password)
+        # the password goes to LDAP only, it is not stored
+        self.assertIsNone(org.account.password)
         expected_messages = ["Password has been reset."]
         actual_messages = map(str, resp.context["messages"])
         self.assertCountEqual(expected_messages, actual_messages)
@@ -158,7 +158,8 @@ class CompanyCreateAccountTests(base.BaseWebTest):
         resp = resp.follow(headers=headers)
         org = self.assertObjectInDatabase("Company", app="bdr_registry", pk=org.pk)
         self.assertIsNotNone(org.account)
-        self.assertIsNotNone(org.account.password)
+        # the password goes to LDAP only, it is not stored
+        self.assertIsNone(org.account.password)
 
         expected_messages = ["Account created."]
         actual_messages = map(str, resp.context["messages"])

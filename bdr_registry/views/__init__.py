@@ -3,7 +3,6 @@ from captcha.fields import CaptchaField
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 
-import base64
 from django.contrib.auth.models import User
 from django.db.models import Q
 
@@ -13,7 +12,7 @@ from django.forms.models import ModelForm
 from django.forms.models import ModelChoiceField
 from django.conf import settings
 from django.http import HttpResponse, HttpResponseNotFound
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import logout
 from django.urls import reverse
 from django.contrib import messages
 from django.http import HttpResponseRedirect
@@ -93,22 +92,8 @@ class home(TemplateView):
 ORG_CREATE_EXCLUDE = ("account", "active", "comments")
 
 
-def attempt_basic_auth(request):
-    if request.user.is_authenticated():
-        return
-    authorization = request.META.get("HTTP_AUTHORIZATION")
-    if not authorization:
-        return
-    authorization = authorization.lstrip("Basic ")
-    username, password = base64.b64decode(authorization).split(":", 1)
-    user = authenticate(username=username, password=password)
-    if user is not None:
-        login(request, user)
-        messages.add_message(request, messages.INFO, "Logged in as %s" % user.username)
-
-
 def edit_company(request):
-    attempt_basic_auth(request)
+    # Redirects to the company page, which checks the permissions.
     uid = request.GET.get("uid")
     if not uid:
         return HttpResponseNotFound()
@@ -310,7 +295,7 @@ def crashme(request):
 
 
 def ping(request):
-    models.Obligation.objects.all()[0].name  # just get something from db
+    models.Obligation.objects.exists()  # checks that the database answers
     return HttpResponse("bdr-registry is ok\n")
 
 

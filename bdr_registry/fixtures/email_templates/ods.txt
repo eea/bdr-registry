@@ -5,7 +5,7 @@ This message is addressed to you as the contact person of an undertaking that ne
 
 The report needs to be submitted to the European Environment Agency (EEA) using the online Business Data Repository (BDR) at bdr.eionet.europa.eu.
 
-In order to submit your report you will need to login using the username and password for your company. The company for which you have received reporting rights is {{ company.name }} in {{ company.country.name }}. The username for your company is {{ account.uid }} and the password is {{ account.password }}.
+In order to submit your report you will need to login using the username and password for your company. The company for which you have received reporting rights is {{ company.name }} in {{ company.country.name }}. The username for your company is {{ account.uid }} and you can set your password using the following link: {{ url }}
 
 Please note that this password will be valid for reporting during the year {{ reporting_year }}. To assure confidentiality we will reset the password at the beginning of {{ next_year }}.
 

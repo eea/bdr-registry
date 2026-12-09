@@ -23,8 +23,7 @@
     <p>In order to submit your report you will need to login using the username and password for your company. The company
       for which you have received reporting rights
       is&nbsp;<strong>{{ company.name }}</strong>&nbsp;in&nbsp;<strong>{{ company.country.name }}</strong>. The username
-      for your company is:&nbsp;<strong>{{ account.uid }}</strong>&nbsp;and the password
-      is&nbsp;<strong>{{ account.password }}</strong>.</p>
+      for your company is:&nbsp;<strong>{{ account.uid }}</strong>&nbsp;and you can set your password using the following <a href="{{ url }}">link</a>.</p>
     <p>{% endif %}</p>
     <p>Please note that this password will be valid for reporting during the year {{ reporting_year }}. To assure
       confidentiality we will reset the password at the beginning of {{ next_year }}.</p>

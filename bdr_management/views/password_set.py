@@ -1,5 +1,6 @@
 from datetime import timedelta
 import hashlib
+import logging
 from post_office import mail
 from post_office.connections import connections
 
@@ -18,8 +19,11 @@ from django.views import generic
 
 from bdr_management import base
 from bdr_management.base import Breadcrumb
-from bdr_management.forms import AccountForm, SetPasswordForm
+from bdr_management.forms import PasswordSetRequestForm, SetPasswordForm
+from bdr_registry import ratelimit
 from bdr_registry.models import Account, AccountUniqueToken
+
+logger = logging.getLogger(__name__)
 
 
 class SetPasswordMixin:
@@ -76,7 +80,8 @@ class PasswordSetRequest(SetPasswordMixin, base.ModelTableViewMixin, generic.For
 
     template_name = "bdr_management/password_set_request.html"
     model = Account
-    form_class = AccountForm
+    form_class = PasswordSetRequestForm
+    rate_limit_scope = "password_reset"
 
     def get_context_data(self, **kwargs):
         breadcrumbs = [
@@ -90,25 +95,43 @@ class PasswordSetRequest(SetPasswordMixin, base.ModelTableViewMixin, generic.For
 
     def post(self, request, *args, **kwargs):
         form = self.get_form()
-        if form.is_valid():
-            account = form.cleaned_data["username"]
-            token = self.send_password(account)
-            if hasattr(account, "persons"):
-                if account.persons.all().count() != 0:
-                    msg = _(
-                        "An e-mail with a reset link has been sent to the email address linked to the account."
-                    )
-                    self.send_mail(token, person=account.persons.first())
-            if hasattr(account, "companies"):
-                if account.companies.all().count() != 0:
-                    msg = _(
-                        "An e-mail with a reset link has been sent to the company account owner's email address."
-                    )
-                    self.send_mail(token, company=account.companies.first())
-            messages.success(request, msg)
-            return self.form_valid(form)
-        else:
+        if not form.is_valid():
             return self.form_invalid(form)
+        username = form.cleaned_data["username"].strip()
+        limit = settings.PASSWORD_RESET_REQUESTS_LIMIT
+        if ratelimit.is_limited(self.rate_limit_scope, username, limit):
+            logger.warning("Password reset request refused (rate limit): %s", username)
+        else:
+            ratelimit.hit(self.rate_limit_scope, username)
+            self.send_reset_link(username)
+        # The same answer whether the account exists or not.
+        messages.success(
+            request,
+            _(
+                "If the username exists, an e-mail with a reset link has been "
+                "sent to the e-mail address linked to it."
+            ),
+        )
+        return redirect(self.get_success_url())
+
+    def send_reset_link(self, username):
+        account = Account.objects.filter(uid=username).first()
+        if not account:
+            return
+        person = account.persons.first()
+        company = account.companies.first()
+        if company and not company.has_main_reporter:
+            company = None
+        if not (person or company):
+            logger.info(
+                "Password reset requested for %s, nobody to send it to", username
+            )
+            return
+        token = self.send_password(account)
+        if person:
+            self.send_mail(token, person=person)
+        if company:
+            self.send_mail(token, company=company)
 
     def get_success_url(self):
         return reverse("home")
@@ -147,8 +170,7 @@ class PasswordSetNewPassword(base.ModelTableViewMixin, generic.FormView):
 
     def post(self, request, *args, **kwargs):
         form = self.get_form()
-        if form.is_valid():
-            form.save(self.account)
+        if form.is_valid() and form.save(self.account):
             tokens = AccountUniqueToken.objects.filter(account=self.account)
             tokens.delete()
             self.form_valid(form)

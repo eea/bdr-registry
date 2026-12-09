@@ -1,13 +1,12 @@
 from django.urls import include, path
 from django.contrib import admin
-from django.contrib.auth import views as auth_views
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.views.generic.base import TemplateView
 
 from bdr_management import views as management_views
 from bdr_registry import views
+from bdr_registry.login import RateLimitedLoginView
 from bdr_registry.views import api as api_views
-
 
 admin.autodiscover()
 
@@ -64,7 +63,7 @@ urlpatterns = [
     path("", views.home.as_view(), name="home"),
     path(
         "accounts/login/",
-        auth_views.LoginView.as_view(template_name="login.html"),
+        RateLimitedLoginView.as_view(),
         name="login",
     ),
     path("accounts/logout/", views.logout_view, name="logout"),

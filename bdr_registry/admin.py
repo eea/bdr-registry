@@ -3,7 +3,6 @@ import logging
 import post_office
 import requests
 from io import StringIO
-from collections import defaultdict
 
 from django import forms
 from django.contrib import admin
@@ -13,21 +12,17 @@ from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import UserChangeForm
 from django.contrib.auth.models import User
-from django.core import mail
 from django.conf import settings
 from django.urls import path
 from django.http import HttpResponse
-from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 
 from bdr_registry import models
 from .audit import log
-from .ldap_editor import create_ldap_editor
 
 from solo.admin import SingletonModelAdmin
-
 
 log = logging.getLogger(__name__)
 log.setLevel(logging.DEBUG)
@@ -66,28 +61,8 @@ class ReadOnlyAdmin(admin.ModelAdmin):
         return "readonly" in groups
 
 
-def sync_accounts_with_ldap(accounts):
-    ldap_editor = create_ldap_editor()
-    counters = defaultdict(int)
-    for account in accounts:
-        for company in account.companies.all():
-            if ldap_editor.create_account(
-                account.uid,
-                company.name,
-                company.country.name,
-                account.password,
-            ):
-                counters["create"] += 1
-            else:
-                ldap_editor.reset_password(account.uid, account.password)
-                counters["password"] += 1
-    return dict(counters)
-
-
-def sync_with_ldap(modeladmin, request, queryset):
-    counters = sync_accounts_with_ldap(queryset)
-    msg = "LDAP: %r." % (counters,)
-    messages.add_message(request, messages.INFO, msg)
+# Passwords are not stored here (see Account.save) and never e-mailed: account
+# passwords are set through the helpdesk pages, which send a set-password link.
 
 
 def create_accounts(modeladmin, request, queryset):
@@ -108,12 +83,6 @@ def create_accounts(modeladmin, request, queryset):
         counters = 0
         msg = "Created %d accounts. LDAP: %r." % (n, counters)
         messages.add_message(request, messages.INFO, msg)
-
-        if request.POST.get("email"):
-            return send_password_email(
-                modeladmin, request, organisations_without_account
-            )
-
         return
 
     return TemplateResponse(
@@ -121,136 +90,6 @@ def create_accounts(modeladmin, request, queryset):
         "company_create_accounts.html",
         {
             "organisations_without_account": organisations_without_account,
-            "queryset": queryset,
-            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
-        },
-    )
-
-
-def reset_password(modeladmin, request, queryset):
-    organisations_with_account = [o for o in queryset if o.account is not None]
-
-    if request.POST.get("perform_send"):
-        return send_password_email(modeladmin, request, queryset)
-
-    if request.POST.get("perform_reset"):
-        n = 0
-        reset_accounts = []
-        for company in organisations_with_account:
-            company.account.set_random_password()
-            reset_accounts.append(company.account)
-            n += 1
-        counters = sync_accounts_with_ldap(reset_accounts)
-        msg = "%d passwords have been reset. LDAP: %r." % (n, counters)
-        messages.add_message(request, messages.INFO, msg)
-
-        if request.POST.get("email"):
-            return send_password_email(modeladmin, request, queryset)
-
-        return
-
-    return TemplateResponse(
-        request,
-        "company_reset_password.html",
-        {
-            "organisations_with_account": organisations_with_account,
-            "queryset": queryset,
-            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
-        },
-    )
-
-
-def send_password_email_to_people(organisations):
-    n = 0
-    mail_from = settings.BDR_EMAIL_FROM
-    reporting_year = settings.REPORTING_YEAR
-    for company in organisations:
-        for person in company.people.all():
-            if company.obligation.code == "ods":
-                subject = "Reporting data on ODS covering %s" % reporting_year
-                html = render_to_string(
-                    "email_company_ods.html",
-                    {
-                        "person": person,
-                        "company": company,
-                        "reporting_year": reporting_year,
-                        "next_year": reporting_year + 1,
-                    },
-                )
-                mail_bcc = settings.BDR_ORGEMAIL_ODS_BCC
-
-            elif company.obligation.code == "fgas":
-                subject = "Reporting data on F-Gases covering %s" % reporting_year
-                html = render_to_string(
-                    "email_company_fgas.html",
-                    {
-                        "person": person,
-                        "company": company,
-                        "reporting_year": reporting_year,
-                        "next_year": reporting_year + 1,
-                    },
-                )
-                mail_bcc = settings.BDR_ORGEMAIL_FGAS_BCC
-
-            elif company.obligation.code == "vans":
-                subject = (
-                    "Reporting data on Average CO2 emissions (light commercial vehicles) %s"
-                    % reporting_year
-                )
-                html = render_to_string(
-                    "email_organisation_vans.html",
-                    {
-                        "person": person,
-                        "organisation": company,
-                        "reporting_year": reporting_year,
-                        "next_year": reporting_year + 1,
-                    },
-                )
-                mail_bcc = settings.BDR_ORGEMAIL_VANS_BCC
-
-            elif company.obligation.code == "cars":
-                subject = (
-                    "Reporting data on Average CO2 emissions (passenger cars) covering %s"
-                    % reporting_year
-                )
-                html = render_to_string(
-                    "email_organisation_cars.html",
-                    {
-                        "person": person,
-                        "organisation": company,
-                        "reporting_year": reporting_year,
-                        "next_year": reporting_year + 1,
-                    },
-                )
-                mail_bcc = settings.BDR_ORGEMAIL_CARS_BCC
-
-            else:
-                raise RuntimeError("Unknown obligation %r" % company.obligation.code)
-
-            mail_to = [person.email]
-            message = mail.EmailMessage(subject, html, mail_from, mail_to, mail_bcc)
-            message.content_subtype = "html"
-            message.send(fail_silently=False)
-            n += len(mail_to)
-
-    return n
-
-
-def send_password_email(modeladmin, request, queryset):
-    organisations_with_account = [o for o in queryset if o.account is not None]
-
-    if request.POST.get("perform_send"):
-        n = send_password_email_to_people(organisations_with_account)
-        messages.add_message(
-            request, messages.INFO, "Emails have been sent to %d people." % n
-        )
-        return
-
-    return TemplateResponse(
-        request,
-        "company_email_password.html",
-        {
-            "organisations_with_account": organisations_with_account,
             "queryset": queryset,
             "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
         },
@@ -415,7 +254,7 @@ class OrganisationAdmin(ReadOnlyAdmin):
     list_display_links = ("name",)
 
     search_fields = ["name", "account__uid", "addr_postalcode", "vat_number", "eori"]
-    actions = [create_accounts, reset_password, create_reporting_folder]
+    actions = [create_accounts, create_reporting_folder]
 
     def get_urls(self):
         my_urls = [
@@ -553,7 +392,6 @@ class AccountForm(ModelForm):
 
 class AccountAdmin(admin.ModelAdmin):
     form = AccountForm
-    actions = [sync_with_ldap]
     list_display = ["uid", "exists_in_ldap"]
     search_fields = ["uid"]
 

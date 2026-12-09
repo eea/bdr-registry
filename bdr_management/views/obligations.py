@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib.messages.views import SuccessMessageMixin
 from django.urls import reverse, reverse_lazy
 from django.db.models import Q
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.views import generic
 
@@ -35,7 +36,7 @@ class ObligationsFilter(views.StaffuserRequiredMixin, CompanyMixin, base.FilterV
 
     def process_name(self, object, val):
         url = reverse("management:obligation_view", kwargs={"pk": object.pk})
-        return '<a href="%s">%s</a>' % (url, val)
+        return format_html('<a href="{}">{}</a>', url, val)
 
     def get_queryset(self, opt):
 

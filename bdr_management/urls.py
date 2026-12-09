@@ -3,7 +3,6 @@ from django.views.generic import RedirectView
 
 from bdr_management import views
 
-
 urlpatterns = [
     path("", RedirectView.as_view(url="companies")),
     path("companies/", views.Companies.as_view(), name="companies"),
@@ -146,7 +145,7 @@ urlpatterns = [
         name="person_from_company_edit",
     ),
     path(
-        "companies/(<int:cpk>/persons/<int:pk>/delete/",
+        "companies/<int:cpk>/persons/<int:pk>/delete/",
         views.PersonFromCompanyDelete.as_view(),
         name="person_from_company_delete",
     ),

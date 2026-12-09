@@ -15,6 +15,7 @@ from django.http import (
     HttpResponseForbidden,
 )
 from django.shortcuts import redirect
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.views import generic
 
@@ -63,7 +64,7 @@ class CompaniesFilter(views.StaffuserRequiredMixin, CompanyMixin, base.FilterVie
 
     def process_name(self, object, val):
         url = reverse("management:companies_view", kwargs={"pk": object.pk})
-        return '<a href="%s">%s</a>' % (url, val)
+        return format_html('<a href="{}">{}</a>', url, val)
 
     def process_date_registered(self, object, val):
         return val.strftime(settings.DATE_FORMAT)
@@ -557,7 +558,9 @@ class ResetPassword(views.GroupRequiredMixin, SetPasswordMixin, generic.DetailVi
             url = self.compose_url(
                 reverse("person_set_new_password", kwargs={"token": token})
             )
-            n = backend.send_password_email_to_people(self.company, url)
+            n = backend.send_password_email_to_people(
+                self.company, url, use_reset_url=True
+            )
             messages.success(request, "Emails have been sent to %d person(s)." % n)
         return redirect("management:companies_view", pk=self.company.pk)
 
@@ -621,14 +624,17 @@ class SetCompanyAccountOwner(generic.DetailView, SetPasswordMixin):
         return super(SetCompanyAccountOwner, self).dispatch(request, *args, **kwargs)
 
     def post(self, request, pk):
-        reporter = request.POST.get("reporter", None)
-        if not reporter:
+        reporter = request.POST.get("reporter", "")
+        # only a person of this company can become its account owner
+        person = self.company.people.filter(
+            pk=int(reporter) if reporter.isdigit() else None
+        ).first()
+        if not person:
             messages.warning(request, "Person not found")
             return redirect("company", pk=self.company.pk)
-        for person in self.company.people.filter(is_main_user=True):
-            person.is_main_user = False
-            person.save()
-        person = Person.objects.get(id=reporter)
+        for main_user in self.company.people.filter(is_main_user=True):
+            main_user.is_main_user = False
+            main_user.save()
         person.is_main_user = True
         person.save()
         token = self.send_password(self.company.account)
@@ -795,7 +801,9 @@ class CreateAccount(views.GroupRequiredMixin, SetPasswordMixin, generic.DetailVi
             url = self.compose_url(
                 reverse("person_set_new_password", kwargs={"token": token})
             )
-            n = backend.send_password_email_to_people(self.company, url)
+            n = backend.send_password_email_to_people(
+                self.company, url, use_reset_url=True
+            )
             messages.success(request, "Emails have been sent to %d person(s)." % n)
         return redirect("management:companies_view", pk=self.company.pk)
 

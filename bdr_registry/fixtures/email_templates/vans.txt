@@ -11,7 +11,7 @@ In order to submit your report you will need to login using the username and pas
 
 {% else %}
 
-In order to submit your report you will need to login using the username and password for your company. The company for which you have received reporting rights is {{ company.name }}. The username for your company is {{ account.uid }} and the password is {{ account.password }}.
+In order to submit your report you will need to login using the username and password for your company. The company for which you have received reporting rights is {{ company.name }}. The username for your company is {{ account.uid }} and you can set your password using the following link: {{ url }}
 
 {% endif %}
 

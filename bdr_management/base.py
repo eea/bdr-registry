@@ -8,11 +8,11 @@ from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
 from django.db.models import Model
+from django.utils.html import escape
 from django.shortcuts import get_object_or_404
 from django.views.generic import View
 
 from bdr_registry.models import Account, ApiKey, Company, Person
-
 
 Breadcrumb = namedtuple("Breadcrumb", ["url", "title"])
 
@@ -116,7 +116,11 @@ class FilterView(JSONResponseMixin, AjaxResponseMixin, View):
                 callback = getattr(self, "process_%s" % column, None)
                 column_value = self._process_field_value(getattr(row, column, None))
                 if callback:
+                    # callbacks return HTML and must escape what they insert
                     row_data.append(callback(row, column_value))
+                elif isinstance(column_value, str):
+                    # DataTables inserts the cells as HTML
+                    row_data.append(escape(column_value))
                 else:
                     row_data.append(column_value)
             table_data.append(row_data)

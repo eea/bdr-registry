@@ -3,43 +3,26 @@ from django.forms import (
     EmailField,
     EmailInput,
     Form,
-    ModelForm,
-    ModelChoiceField,
     PasswordInput,
     TextInput,
     ValidationError,
 )
+import logging
+
+import ldap
+from captcha.fields import CaptchaField
+
 from bdr_registry.ldap_editor import create_ldap_editor
 
-from bdr_registry.models import Account
+logger = logging.getLogger(__name__)
 
 
-class AccountForm(ModelForm):
+class PasswordSetRequestForm(Form):
+    """Only a username: whether it exists is never revealed (the page always
+    says that an e-mail was sent if it does)."""
 
-    username = ModelChoiceField(
-        queryset=Account.objects.all(),
-        to_field_name="uid",
-        error_messages={
-            "invalid_choice": "This user does not exist in the application."
-        },
-        widget=TextInput(),
-    )
-
-    class Meta:
-        model = Account
-        fields = ()
-
-    def clean_username(self):
-        account = self.cleaned_data["username"]
-        if not hasattr(account, "persons"):
-            if account.persons.all().count() == 0:
-                if hasattr(account, "companies"):
-                    if account.companies.first().has_main_reporter:
-                        return account
-                raise ValidationError(
-                    "The account is not a personal account or company account with an owner set."
-                )
-        return account
+    username = CharField(max_length=255, widget=TextInput())
+    captcha = CaptchaField()
 
 
 class PasswordResetForm(Form):
@@ -68,7 +51,25 @@ class SetPasswordForm(Form):
                 )
         return password2
 
-    def save(self, account, commit=True):
-        account.password = self.cleaned_data["new_password1"]
-        ldap_editor = create_ldap_editor()
-        ldap_editor.reset_password_assert_2(account.uid, account.password)
+    def save(self, account):
+        """Set the password in LDAP (it is not stored here). Eionet LDAP
+        enforces its own password policy: a password it refuses is reported
+        as a form error."""
+        password = self.cleaned_data["new_password1"]
+        try:
+            ldap_editor = create_ldap_editor()
+            ldap_editor.reset_password_assert_2(account.uid, password)
+        except ldap.LDAPError as e:
+            info = e.args[0] if e.args and isinstance(e.args[0], dict) else {}
+            reason = info.get("info") or info.get("desc") or ""
+            logger.warning("LDAP refused the new password for %s: %s", account.uid, e)
+            self.add_error(
+                "new_password1",
+                (
+                    "The password could not be set: %s" % reason
+                    if reason
+                    else "The password could not be set, please try another one."
+                ),
+            )
+            return False
+        return True

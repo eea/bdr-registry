@@ -1,5 +1,6 @@
 from collections import defaultdict
 from io import BytesIO
+from types import SimpleNamespace
 from post_office import mail
 from post_office.connections import connections
 
@@ -30,6 +31,8 @@ def sync_accounts_with_ldap(accounts, person=None):
         else:
             ldap_editor.reset_password(account.uid, account.password)
             counters["password"] += 1
+        # In LDAP now: forget it, so that no e-mail template can print it.
+        account.password = None
     return dict(counters)
 
 
@@ -48,6 +51,19 @@ def send_password_email_to_people(
     connections.close()
     config = SiteConfiguration.objects.get()
     template = company.obligation.email_template
+    # The e-mail templates are edited in the database and older ones print
+    # {{ account.password }} unless use_reset_url is set: always send the
+    # set-password link, and give the templates the account without password.
+    use_reset_url = True
+
+    def account_for_email(account):
+        return account and SimpleNamespace(uid=account.uid)
+
+    # {{ company.account.password }} in older templates: nothing to print
+    for account in (company.account, person and person.account):
+        if account:
+            account.password = None
+
     bcc = company.obligation.bcc.split(",")
     bcc = [s.strip() for s in bcc if valid_email(s.strip())]
     if company.obligation.code == "hdv":
@@ -68,7 +84,7 @@ def send_password_email_to_people(
             context={
                 "company": company,
                 "person": person,
-                "account": company.account,
+                "account": account_for_email(company.account),
                 "url": url,
                 "set_owner": set_owner,
                 "password_reset": password_reset,
@@ -91,7 +107,7 @@ def send_password_email_to_people(
             context={
                 "company": company,
                 "person": person,
-                "account": person.account,
+                "account": account_for_email(person.account),
                 "url": url,
                 "set_owner": set_owner,
                 "password_reset": password_reset,
@@ -114,7 +130,7 @@ def send_password_email_to_people(
             context={
                 "company": company,
                 "person": person,
-                "account": company.account,
+                "account": account_for_email(company.account),
                 "url": url,
                 "set_owner": set_owner,
                 "password_reset": password_reset,

@@ -7,6 +7,7 @@ from django.urls import reverse, reverse_lazy
 from django.db.models import Q
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.views import generic
 
@@ -45,9 +46,9 @@ class PersonsFilter(views.StaffuserRequiredMixin, CompanyMixin, base.FilterView)
         name = name.strip()
 
         if name:
-            result = '<a href="%s">%s</a>' % (url, name)
+            result = format_html('<a href="{}">{}</a>', url, name)
         else:
-            result = '<a href="%s"><i>Unknown Name</i></a>' % url
+            result = format_html('<a href="{}"><i>Unknown Name</i></a>', url)
 
         return result
 
