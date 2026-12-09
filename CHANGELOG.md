@@ -1,6 +1,47 @@
 Changelog
 =========
 
+1.10.0 - (2026-12-09)
+---------------------
+* Upgrade to Python 3.15, Django 6.1 and the latest versions of all packages;
+  requires PostgreSQL 15 or later
+* Replace the deprecated raven client with sentry-sdk
+* Add the missing migration for Company.linked_hdv_company
+* Password reset links expire after 24 hours (PASSWORD_RESET_TOKEN_HOURS) and
+  a new request invalidates the older links
+* Company users can no longer move a person to another company
+* Comments can only be deleted by the helpdesk, through their own company
+* Fail closed when no API key is configured, compare API keys in constant
+  time; the apikey query parameter is deprecated and kept out of the access log
+* Write values as text in the Excel export (no formulas), escape company
+  names in links and clean the comment HTML
+* Secure session and CSRF cookies when DEBUG is off
+* Remove the legacy company, person and comment views
+* Escape the values of the management tables (stored XSS)
+* Require SECRET_KEY outside DEBUG; verify the frame TLS certificate by
+  default (FRAME_VERIFY_SSL) and time out its request (FRAME_TIMEOUT)
+* The account owner must be a person of the same company
+* Rate limit failed logins and password reset requests (per username); the
+  reset request has a captcha and the same answer for every username
+* Show the LDAP password policy error when setting a password
+* Account passwords are no longer stored nor e-mailed: e-mails always have
+  the set-password link; remove the admin password e-mail and LDAP sync
+  actions; migration 0013 clears the stored passwords
+* Fix /edit_company, /ping/ without obligations and the person delete route
+  from the company page; remove .travis.yml
+* Docker image: Docker Hardened Images (dhi.io) base, multi-stage build,
+  runs as a non-root user (uid 1000) with read-only code, can run with a
+  read-only root filesystem, /healthz health check; the static files volume
+  must be writable by uid 1000
+* Docker entrypoint: wait for Postgres without netcat, collect the static
+  files at build time and refresh them at startup; remove configure.py
+* Jenkins pipeline: build, tests, smoke test, Trivy scan, release of X.Y.Z
+  tags to Docker Hub
+* Dependabot updates for the Python requirements
+* Deploying this version: set SECRET_KEY, make the static files volume
+  writable by uid 1000 and run the migrations
+  [dianaboiangiu]
+
 1.9.3 - (2025-04-09)
 --------------------
 * Upgrade eea.frame package
