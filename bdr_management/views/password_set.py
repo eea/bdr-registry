@@ -66,6 +66,8 @@ class SetPasswordMixin:
     def send_password(self, account):
         salt = uuid.uuid4().hex + account.uid
         token = hashlib.sha256(salt.encode("utf-8")).hexdigest()
+        # Only the newest link works: requesting a new one invalidates the older ones.
+        AccountUniqueToken.objects.filter(account=account).delete()
         AccountUniqueToken.objects.create(token=token, account=account)
         return token
 
@@ -120,14 +122,17 @@ class PasswordSetNewPassword(base.ModelTableViewMixin, generic.FormView):
 
     def dispatch(self, request, *args, **kwargs):
         token = self.kwargs["token"]
-        this_hour = timezone.now().replace(minute=0, second=0, microsecond=0)
-        one_hour_later = this_hour + timedelta(hours=5)
-        account_token = AccountUniqueToken.objects.filter(
-            token=token, datetime__lt=one_hour_later
+        oldest_valid = timezone.now() - timedelta(
+            hours=settings.PASSWORD_RESET_TOKEN_HOURS
         )
+        # Expired links are useless, remove them.
+        AccountUniqueToken.objects.filter(datetime__lt=oldest_valid).delete()
+        account_token = AccountUniqueToken.objects.filter(
+            token=token, datetime__gte=oldest_valid
+        ).first()
         if not account_token:
             return HttpResponseForbidden()
-        self.account = account_token.first().account
+        self.account = account_token.account
         return super(PasswordSetNewPassword, self).dispatch(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):

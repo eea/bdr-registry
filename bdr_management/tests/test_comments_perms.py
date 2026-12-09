@@ -184,16 +184,16 @@ class CommentTests(BaseWebTest):
         self.assertObjectNotInDatabase(Comment, pk=comment.pk)
 
     def test_comment_delete_by_owner(self):
+        # Deleting comments is helpdesk-only, like adding them.
         factories.SiteConfigurationFactory()
         user = factories.UserFactory()
         account = factories.AccountFactory(uid=user.username)
         company = factories.CompanyFactory(account=account)
         comment = factories.CommentFactory(company=company)
         url = self.reverse("comment_delete", pk=company.pk, comment_pk=comment.pk)
-        resp = self.app.delete(url, user=user.username)
-        success_url = self.reverse("company", pk=company.pk)
-        self.assertRedirects(resp, success_url)
-        self.assertObjectNotInDatabase(Comment, pk=comment.pk)
+        resp = self.app.delete(url, user=user.username, expect_errors=True)
+        self.assertEqual(resp.status_int, 403)
+        self.assertObjectInDatabase(Comment, pk=comment.pk)
 
     def test_comment_delete_by_anonymous(self):
         factories.SiteConfigurationFactory()

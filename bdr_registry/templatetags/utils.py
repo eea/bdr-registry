@@ -8,7 +8,10 @@ from django.conf import settings
 from django.urls import reverse
 from django.template.defaultfilters import urlize
 from django.template.loader import render_to_string
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+
+import nh3
 
 import bdr_management
 from bdr_registry.models import Company, EmailTemplate, Person, Account
@@ -19,7 +22,7 @@ from bdr_registry.settings import (
 )
 
 register = template.Library()
-numeric_test = re.compile("^\d+$")
+numeric_test = re.compile(r"^\d+$")
 
 
 @register.simple_tag
@@ -44,29 +47,25 @@ def process_field(value, management):
         return ""
     if isinstance(value, datetime):
         return value.strftime(settings.DATE_FORMAT)
+    # format_html escapes the names: a company name can come from the public
+    # self-registration form.
     if isinstance(value, Company):
         if management:
-            return mark_safe(
-                '<a href="%s">%s</a'
-                % (
-                    reverse("management:companies_view", kwargs={"pk": value.pk}),
-                    str(value),
-                )
-            )
+            url = reverse("management:companies_view", kwargs={"pk": value.pk})
         else:
-            return mark_safe(
-                '<a href="%s">%s</a'
-                % (reverse("company", kwargs={"pk": value.pk}), str(value))
-            )
+            url = reverse("company", kwargs={"pk": value.pk})
+        return format_html('<a href="{}">{}</a>', url, str(value))
     if isinstance(value, EmailTemplate):
-        return mark_safe(
-            '<a href="%s">%s</a'
-            % (
-                reverse("management:email_template_view", kwargs={"pk": value.pk}),
-                str(value),
-            )
-        )
+        url = reverse("management:email_template_view", kwargs={"pk": value.pk})
+        return format_html('<a href="{}">{}</a>', url, str(value))
     return urlize(value)
+
+
+@register.filter
+def sanitize_html(value):
+    """Rich text (CKEditor comments) with only harmless HTML kept: no scripts,
+    event handlers, styles or javascript: links."""
+    return mark_safe(nh3.clean(value or ""))
 
 
 @register.filter

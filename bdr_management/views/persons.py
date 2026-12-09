@@ -12,7 +12,7 @@ from django.views import generic
 
 from bdr_management import base
 from bdr_management.base import Breadcrumb
-from bdr_management.forms import PersonFormWithoutCompany, PersonForm
+from bdr_management.forms import PersonFormWithoutCompany, PersonForm, PersonUpdateForm
 from bdr_management.views.mixins import CompanyMixin
 
 from bdr_registry.models import Company, Person, User
@@ -230,6 +230,7 @@ class PersonFromCompanyEdit(PersonManagementEdit):
 class PersonEdit(base.PersonUserRequiredMixin, PersonEditBase):
 
     raise_exception = True
+    form_class = PersonUpdateForm
 
     def get_context_data(self, **kwargs):
         back_url = reverse("person", kwargs={"pk": self.object.pk})

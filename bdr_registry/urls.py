@@ -12,7 +12,6 @@ from bdr_registry.views import api as api_views
 admin.autodiscover()
 
 company_patterns = [
-    path("add/", views.CompanyCreate.as_view()),
     path("<int:pk>/", management_views.CompaniesUpdateView.as_view(), name="company"),
     path(
         "<int:pk>/update/",

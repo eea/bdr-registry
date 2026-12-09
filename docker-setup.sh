@@ -32,6 +32,7 @@ case $1 in
             --bind 0.0.0.0:$BDR_REG_PORT \
             --workers 3 \
             --access-logfile - \
+            --access-logformat '%(h)s %(l)s %(u)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s "%(a)s"' \
             --error-logfile -
         ;;
     *)

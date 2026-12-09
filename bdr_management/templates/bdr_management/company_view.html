@@ -94,7 +94,7 @@
   <ul class="no-list">
   {% for comment in object.comments.all %}
     <li class="comment push-bottom">
-      {{ comment.text|safe }}
+      {{ comment.text|sanitize_html }}
       <div class="small muted">
         <!-- Date -->
         {{ comment.created|date:"d b Y" }}

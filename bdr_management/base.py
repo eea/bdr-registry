@@ -1,6 +1,8 @@
 from braces.views import AjaxResponseMixin, JSONResponseMixin
 from braces.views._access import AccessMixin
 from collections import namedtuple
+import hmac
+import logging
 
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.conf import settings
@@ -13,6 +15,8 @@ from bdr_registry.models import Account, ApiKey, Company, Person
 
 
 Breadcrumb = namedtuple("Breadcrumb", ["url", "title"])
+
+logger = logging.getLogger(__name__)
 
 
 class CompanyUserRequiredBaseMixin(AccessMixin):
@@ -207,17 +211,34 @@ class ApiAccessMixin(AccessMixin):
     no_user = False
 
     def dispatch(self, request, *args, **kwargs):
-        token = ApiKey.objects.first().key
+        api_key = ApiKey.objects.first()
+        token = api_key.key if api_key else ""
+        # the Authorization header is found in request.META as HTTP_AUTHORIZATION
         authorization = request.META.get("HTTP_AUTHORIZATION", "")
-        # authorization is actually looking for the header Authorization, but from Django's
-        # behavior this header is found in META, keyword HTTP_AUTHORIZATION
+        # Deprecated: the key in the URL ends up in access/proxy logs and browser
+        # history. Kept for existing integrations, use the Authorization header.
         authorization_non_header = request.GET.get("apikey", "")
+        if authorization_non_header:
+            logger.warning(
+                "API key sent in the apikey query parameter (deprecated) to %s",
+                request.path,
+            )
         if authorization or authorization_non_header:
             self.no_user = True
-        if (
-            request.user.is_staff
-            or authorization == token
-            or authorization_non_header == token
+        if request.user.is_staff or self.valid_key(
+            token, authorization, authorization_non_header
         ):
             return super(ApiAccessMixin, self).dispatch(request, *args, **kwargs)
         return self.handle_no_permission(request)
+
+    @staticmethod
+    def valid_key(token, *candidates):
+        # Fail closed: without a configured key an empty value would match.
+        if not token:
+            logger.error("No API key is configured; rejecting API request.")
+            return False
+        matches = [
+            hmac.compare_digest(candidate.encode(), token.encode())
+            for candidate in candidates
+        ]
+        return any(matches)

@@ -86,10 +86,17 @@ class CommentDeleteBase(generic.DeleteView):
 
     pk_url_kwarg = "comment_pk"
     model = Comment
+    # The page asks for confirmation in JavaScript and then POSTs; there is no
+    # confirmation page, so a GET is refused (405) instead of failing (500).
+    http_method_names = ["post", "delete"]
 
     def dispatch(self, request, *args, **kwargs):
         self.company = get_object_or_404(Company, pk=self.kwargs["pk"])
         return super(CommentDeleteBase, self).dispatch(request, *args, **kwargs)
+
+    def get_queryset(self):
+        # Only comments of the company in the URL, which is the one authorized.
+        return Comment.objects.filter(company=self.company)
 
     def delete(self, request, *args, **kwargs):
         messages.success(request, _("Comment deleted"))
@@ -105,7 +112,9 @@ class CommentManagementDelete(GroupRequiredMixin, CommentDeleteBase):
         return reverse("management:companies_view", kwargs={"pk": self.company.pk})
 
 
-class CommentDelete(base.CompanyUserRequiredMixin, CommentDeleteBase):
+class CommentDelete(
+    base.CompanyUserRequiredMixin, GroupRequiredMixin, CommentDeleteBase
+):
 
     group_required = settings.BDR_HELPDESK_GROUP
     raise_exception = True

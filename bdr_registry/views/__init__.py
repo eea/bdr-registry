@@ -8,13 +8,11 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 
 from django.views.generic import View, TemplateView
-from django.views.generic.edit import CreateView, UpdateView, DeleteView
 from django.shortcuts import render, redirect, get_object_or_404
-from django.forms.models import ModelForm, modelform_factory
+from django.forms.models import ModelForm
 from django.forms.models import ModelChoiceField
 from django.conf import settings
 from django.http import HttpResponse, HttpResponseNotFound
-from django.contrib.auth.decorators import user_passes_test
 from django.contrib.auth import authenticate, login, logout
 from django.urls import reverse
 from django.contrib import messages
@@ -93,49 +91,6 @@ class home(TemplateView):
 
 
 ORG_CREATE_EXCLUDE = ("account", "active", "comments")
-ORG_ADMIN_EXCLUDE = ORG_CREATE_EXCLUDE + ("obligation", "country")
-
-
-class CompanyCreate(CreateView):
-
-    model = models.Company
-    template_name = "company_add.html"
-
-    def get_form_class(self):
-        return modelform_factory(models.Company, exclude=ORG_CREATE_EXCLUDE)
-
-
-class CompanyUpdate(UpdateView):
-
-    model = models.Company
-    template_name = "company_update.html"
-
-    def get_form_class(self):
-        exclude = ORG_ADMIN_EXCLUDE
-        if not self.request.user.is_superuser:
-            exclude = exclude + ("name",)
-        return modelform_factory(models.Company, exclude=exclude)
-
-    def dispatch(self, request, pk):
-        company = get_object_or_404(models.Company, pk=pk)
-        can_edit = CanEdit(company)
-        login_url = reverse("login")
-        dispatch = super(CompanyUpdate, self).dispatch
-        wrapped_dispatch = user_passes_test(can_edit, login_url)(dispatch)
-        return wrapped_dispatch(request, pk=pk)
-
-    def get_success_url(self):
-        return reverse("company_update", args=[self.object.pk])
-
-    def get_context_data(self, **kwargs):
-        try:
-            tmpl = settings.BDR_REPORTEK_ORGANISATION_URL
-            url = tmpl.format(org=self.object)
-        except:
-            url = None
-        kwargs["reporting_url"] = url
-        kwargs["helpdesk_email"] = settings.BDR_HELPDESK_EMAIL
-        return super(CompanyUpdate, self).get_context_data(**kwargs)
 
 
 def attempt_basic_auth(request):
@@ -207,9 +162,6 @@ class PersonForm(ModelForm):
     class Meta:
         model = models.Person
         exclude = ("company", "account", "is_main_user")
-
-
-CommentForm = modelform_factory(models.Comment, exclude=["company"])
 
 
 class SelfRegisterHDV(View):
@@ -303,169 +255,6 @@ class SelfRegister(View):
             return redirect("self_register_done")
 
         return self.render_forms(request, company_form, person_form)
-
-
-class CompanyAddPerson(CreateView):
-
-    template_name = "company_add_person.html"
-    model = models.Person
-    form_class = PersonForm
-
-    def dispatch(self, request, pk):
-        company = get_object_or_404(models.Company, pk=pk)
-        can_edit = CanEdit(company)
-        login_url = reverse("login")
-        dispatch = super(CompanyAddPerson, self).dispatch
-        wrapped_dispatch = user_passes_test(can_edit, login_url)(dispatch)
-        return wrapped_dispatch(request, pk=pk)
-
-    def get_context_data(self, **kwargs):
-        context = super(CompanyAddPerson, self).get_context_data(**kwargs)
-        context["organisation_pk"] = self.kwargs["pk"]
-        return context
-
-    def form_valid(self, form):
-        person = form.save(commit=False)
-        pk = self.kwargs["pk"]
-        person.company = models.Company.objects.get(pk=pk)
-        person.save()
-        return HttpResponseRedirect(reverse("company_update", args=[pk]))
-
-
-class PersonUpdate(UpdateView):
-
-    template_name = "person_update.html"
-    model = models.Person
-    form_class = PersonForm
-
-    def dispatch(self, request, pk):
-        company = get_object_or_404(models.Person, pk=pk).company
-        can_edit = CanEdit(company)
-        login_url = reverse("login")
-        dispatch = super(PersonUpdate, self).dispatch
-        wrapped_dispatch = user_passes_test(can_edit, login_url)(dispatch)
-        return wrapped_dispatch(request, pk=pk)
-
-    def get_success_url(self):
-        company = self.object.company
-        return reverse("company_update", args=[company.pk])
-
-    def form_valid(self, form):
-        messages.add_message(
-            self.request, messages.INFO, "Details saved: %s" % self.object
-        )
-        return super(PersonUpdate, self).form_valid(form)
-
-
-class PersonDelete(DeleteView):
-
-    model = models.Person
-    template_name = "person_confirm_delete.html"
-
-    def dispatch(self, request, pk):
-        company = get_object_or_404(models.Person, pk=pk).company
-        can_edit = CanEdit(company)
-        login_url = reverse("login")
-        dispatch = super(PersonDelete, self).dispatch
-        wrapped_dispatch = user_passes_test(can_edit, login_url)(dispatch)
-        return wrapped_dispatch(request, pk=pk)
-
-    def delete(self, request, *args, **kwargs):
-        self.object = self.get_object()
-        if self.object.company.people.count() == 1:
-            messages.add_message(
-                self.request, messages.ERROR, "Can't delete last person"
-            )
-
-        else:
-            self.object.delete()
-            messages.add_message(
-                self.request, messages.INFO, "Person deleted: %s" % self.object
-            )
-
-        company = self.object.company
-        url = reverse("company_update", args=[company.pk])
-        return HttpResponseRedirect(url)
-
-
-class CompanyAddComment(CreateView):
-
-    template_name = "organisation_add_comment.html"
-    model = models.Comment
-    form_class = CommentForm
-
-    def dispatch(self, request, pk):
-        company = get_object_or_404(models.Company, pk=pk)
-        can_edit = CanEdit(company)
-        login_url = reverse("login")
-        dispatch = super(CompanyAddComment, self).dispatch
-        wrapped_dispatch = user_passes_test(can_edit, login_url)(dispatch)
-        return wrapped_dispatch(request, pk=pk)
-
-    def get_context_data(self, **kwargs):
-        context = super(CompanyAddComment, self).get_context_data(**kwargs)
-        context["organisation_pk"] = self.kwargs["pk"]
-        return context
-
-    def form_valid(self, form):
-        comment = form.save(commit=False)
-        pk = self.kwargs["pk"]
-        comment.company = models.Company.objects.get(pk=pk)
-        comment.save()
-        return HttpResponseRedirect(reverse("company_update", args=[pk]))
-
-
-class CommentUpdate(UpdateView):
-
-    template_name = "comment_update.html"
-    model = models.Comment
-    form_class = CommentForm
-
-    def dispatch(self, request, pk):
-        company = get_object_or_404(models.Comment, pk=pk).company
-        can_edit = CanEdit(company)
-        login_url = reverse("login")
-        dispatch = super(CommentUpdate, self).dispatch
-        wrapped_dispatch = user_passes_test(can_edit, login_url)(dispatch)
-        return wrapped_dispatch(request, pk=pk)
-
-    def get_success_url(self):
-        company = self.object.company
-        return reverse("company_update", args=[company.pk])
-
-    def form_valid(self, form):
-        messages.add_message(
-            self.request, messages.INFO, "Details saved: %s" % self.object
-        )
-        return super(CommentUpdate, self).form_valid(form)
-
-
-class CommentDelete(DeleteView):
-
-    model = models.Comment
-    template_name = "comment_confirm_delete.html"
-
-    def dispatch(self, request, pk):
-        company = get_object_or_404(models.Comment, pk=pk).company
-        can_edit = CanEdit(company)
-        login_url = reverse("login")
-        dispatch = super(CommentDelete, self).dispatch
-        wrapped_dispatch = user_passes_test(can_edit, login_url)(dispatch)
-        return wrapped_dispatch(request, pk=pk)
-
-    def delete(self, request, *args, **kwargs):
-        self.object = self.get_object()
-        self.object.delete()
-        messages.add_message(
-            self.request,
-            messages.INFO,
-            "Comment from %s successfully deleted"
-            % self.object.created.strftime("%d %B %Y"),
-        )
-
-        company = self.object.company
-        url = reverse("company_update", args=[company.pk])
-        return HttpResponseRedirect(url)
 
 
 def valid_email(email):

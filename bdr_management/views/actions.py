@@ -277,7 +277,10 @@ class CompaniesExcelExport(ApiAccessMixin, CompanyMixin, generic.View):
 
     def get(self, request):
         output = BytesIO()
-        workbook = xlsxwriter.Workbook(output)
+        # Registry data comes from public forms: never turn it into formulas or links.
+        workbook = xlsxwriter.Workbook(
+            output, {"strings_to_formulas": False, "strings_to_urls": False}
+        )
         self.generate_excel_file(workbook)
         workbook.close()
         output.seek(0)

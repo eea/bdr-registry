@@ -107,10 +107,24 @@ INSTALLED_APPS = (
     "captcha",
 )
 
-# sentry configuration
+# sentry configuration (sentry-sdk replaces the deprecated raven client; the
+# Django integration is enabled automatically)
 if env("SENTRY_DSN", ""):
-    INSTALLED_APPS += ("raven.contrib.django.raven_compat",)
-    RAVEN_CONFIG = {"dsn": env("SENTRY_DSN")}
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=env("SENTRY_DSN"),
+        # Keep personal data (contacts, form bodies, query params, SQL values)
+        # out of Sentry; headers and stack variables keep Sentry's denylist.
+        data_collection={
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "http_bodies": [],
+            "url_query_params": {"mode": "off"},
+            "database_query_data": False,
+            "stack_frame_variables": {"mode": "denylist"},
+        },
+    )
 
 TEMPLATES = [
     {
@@ -172,6 +186,9 @@ CACHES = {
 
 BDR_REVERSE_PROXY = env("BDR_REVERSE_PROXY", False)
 BDR_SERVER_URL = env("BDR_SERVER_URL", "http://example.com/")
+
+# How long a password (re)set link stays valid, in hours.
+PASSWORD_RESET_TOKEN_HOURS = int(env("PASSWORD_RESET_TOKEN_HOURS", 24))
 
 # email addresses
 BDR_HELPDESK_EMAIL = env("BDR_HELPDESK_EMAIL", "")
