@@ -509,3 +509,12 @@ class SmallFixesTests(BaseWebTest):
         kwargs = get.call_args.kwargs
         self.assertTrue(kwargs["verify"])
         self.assertEqual(kwargs["timeout"], 10)
+
+
+class HealthCheckTests(BaseWebTest):
+    """/healthz answers before the host check, the frame and the database."""
+
+    def test_healthz(self):
+        resp = self.client.get("/healthz", HTTP_HOST="not-an-allowed-host")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.content, b"ok")

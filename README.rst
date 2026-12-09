@@ -54,9 +54,9 @@ All helpdesk actions are performed via the `bdr management pages`_.
 Helpdesk reviews self-registered organisations and creates LDAP accounts
 and BDR reporting folders for them. These actions are performed via the
 "action" menu after selecting one or more organisations. Optionally,
-email notifications, containing the LDAP username and password, can be
-sent to company contacts when the accounts are created, or at a
-later time.
+email notifications, containing the LDAP username and a link to set the
+password, can be sent to company contacts when the accounts are created,
+or at a later time. Passwords are only stored in LDAP.
 
 Helpdesk can download CSV reports of `companies`_ and `contact
 persons`_.
@@ -103,39 +103,61 @@ create reporting folders.
 API is protected using access tokens configured in the management interface.
 
 When a user visits `bdr-registry` coming from the `BDR Zope`
-application, and the user is not yet authenticated in `bdr-registry`,
-the `HTTP Basic access authentication` information is used to log them
-into `bdr-registry`.
+application, the user is identified by the `BDR Zope` session: the
+``FRAME_URL`` endpoint is called with the ``FRAME_COOKIES`` cookies.
 
 .. _WebQ: http://webq.eionet.europa.eu/
 
 
-Development and deployment
---------------------------
-Install dependencies. It's a good idea to run this in a virtualenv_::
+Docker image
+------------
+The image is built on a `Docker Hardened Image`_ (``dhi.io``), building
+it needs a Docker Hub account with access to them::
 
-    $ pip install -r requirements-dev.txt
+    $ docker login dhi.io
+    $ docker build -t bdr-registry .
 
-Create a local settings file by copying and modifying
-``localsettings_example.py``.
+The application runs as a non-root user (uid 1000) and its code is
+read-only. It can run with a read-only root filesystem: mount a tmpfs on
+``/tmp``, and volumes, writable by uid 1000, on:
+
+* ``/bdrreg/static`` (``STATIC_ROOT``): the static files, collected at
+  startup, served by the web server. A volume created from this image
+  already has the right owner; an existing one needs a
+  ``chown -R 1000:1000`` once (or can be deleted, its content is
+  regenerated), otherwise the static files are not updated and a
+  warning is logged.
+* ``/bdrreg/logs``, if ``BDR_AUDIT_LOG_FILE`` is set.
+
+Required settings: ``SECRET_KEY`` and the ``DATABASES_*`` settings. Set
+``DJANGO_MIGRATE=yes`` to run the migrations at startup. The image
+answers ``/healthz`` for its health check and serves on
+``BDR_REG_PORT`` (8080 by default).
+
+Commands: ``run`` (the default, gunicorn), ``manage <command>`` for a
+Django management command, or any other command, e.g. ``bash``.
+
+Releases are built by Jenkins (``Jenkinsfile``): every branch and pull
+request is built, tested, smoke tested (``test/smoke.sh``) and scanned
+with Trivy; a ``X.Y.Z`` tag on master is also published to Docker Hub.
+
+.. _Docker Hardened Image: https://docs.docker.com/dhi/
+
+Development
+-----------
+For local development, build the image with the development
+requirements, mount the code in ``/bdrreg/bdr-registry`` and set
+``DEBUG=True``::
+
+    $ docker build --build-arg REQFILE=requirements-dev.txt -t bdr-registry-dev .
 
 Run the testsuite::
 
-    $ ./manage.py test bdr_registry
+    $ ./manage.py test bdr_registry bdr_management
 
 Start the server locally::
 
-    $ DJANGO_SETTINGS_MODULE=localsettings ./manage.py runserver
-
-Run a management command, e.g. database initialization and migrations::
-
-    $ DJANGO_SETTINGS_MODULE=localsettings ./manage.py syncdb
-    $ DJANGO_SETTINGS_MODULE=localsettings ./manage.py migrate
-
-The command to run the server in production::
-
-    $ DJANGO_SETTINGS_MODULE=localsettings ./manage.py run_gunicorn
-
+    $ ./manage.py runserver 0.0.0.0:8000
 
 To resend emails failed to send initially, use::
 

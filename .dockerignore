@@ -1,0 +1,23 @@
+.git*
+.dockerignore
+Dockerfile
+Jenkinsfile
+docker-compose*.yml
+app.env
+*.env
+localsettings.py
+bdr_registry/localsettings.py
+test/
+/static
+.trivyignore
+.DS_Store
+.idea
+.claude
+.coverage
+setup.cfg
+**/__pycache__
+*.pyc
+*.sql
+*.log
+# Zope "Script (Python)" sources, they run in BDR Zope
+zope_api/

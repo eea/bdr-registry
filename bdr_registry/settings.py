@@ -85,6 +85,7 @@ SESSION_COOKIE_SECURE = env("SESSION_COOKIE_SECURE", not DEBUG)
 CSRF_COOKIE_SECURE = env("CSRF_COOKIE_SECURE", not DEBUG)
 
 MIDDLEWARE = [
+    "bdr_registry.health.HealthCheckMiddleware",
     "frame.middleware.RequestMiddleware",
     "bdr_registry.frame_middleware.UserMiddleware",
     "django.middleware.common.CommonMiddleware",
