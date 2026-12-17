@@ -9,7 +9,9 @@ FROM ${PYTHON_IMAGE} AS builder
 ARG REQFILE
 
 # python-ldap has no wheels: it is compiled against the OpenLDAP/SASL headers.
-RUN apt-get update \
+# Over HTTPS: some networks (the Jenkins agents) refuse plain HTTP to dhi.io (403 Forbidden).
+RUN sed -i 's#http://#https://#' /etc/apt/sources.list.d/*.sources \
+ && apt-get update \
  && apt-get install -y --no-install-recommends gcc libldap-dev libsasl2-dev \
  && rm -rf /var/lib/apt/lists/*
 
@@ -45,6 +47,8 @@ ENV BDR_REG_ROOT=/bdrreg \
 #   at runtime, and linux-libc-dev alone carries ~150 kernel CVEs for Trivy);
 #   purging linux-libc-dev removes the whole header chain, Python stays.
 # - Install the security updates published since the base image was built.
+#   Over HTTPS: some networks (the Jenkins agents) refuse plain HTTP to dhi.io
+#   (403 Forbidden).
 # - DHI also lists its packages in /var/lib/dpkg/status.d (read by scanners
 #   such as Trivy), which apt does not update: after the purge/upgrade above it
 #   still shows the removed headers and the old versions. Every package in it
@@ -53,7 +57,8 @@ ENV BDR_REG_ROOT=/bdrreg \
 # - The image has no useradd: add the app user and group directly. No login
 #   shell, no password.
 # - The system pip is not needed at runtime (scanners flag its vendored libraries).
-RUN apt-get update \
+RUN sed -i 's#http://#https://#' /etc/apt/sources.list.d/*.sources \
+ && apt-get update \
  && apt-get install -y --no-install-recommends libldap2 libsasl2-2 \
  && apt-get purge -y linux-libc-dev \
  && apt-get autoremove -y --purge \

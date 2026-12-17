@@ -32,7 +32,9 @@ fail() {
 trap cleanup EXIT
 
 docker network create "$NET" > /dev/null
-docker run -d --name "$DB" --network "$NET" \
+# Hosts are short network aliases: the container names hold the Jenkins build tag
+# and can be longer than a DNS label (63 characters), which does not resolve.
+docker run -d --name "$DB" --network "$NET" --network-alias db \
   -e POSTGRES_USER=bdr -e POSTGRES_PASSWORD=bdr -e POSTGRES_DB=bdr_registry \
   "$POSTGRES_IMAGE" > /dev/null
 
@@ -43,7 +45,7 @@ docker run -d --name "$APP" --network "$NET" \
   -v "$STATIC:/bdrreg/static" \
   -e SECRET_KEY="smoke-test-$$" \
   -e DATABASES_ENGINE=django.db.backends.postgresql \
-  -e DATABASES_HOST="$DB" -e DATABASES_NAME=bdr_registry \
+  -e DATABASES_HOST=db -e DATABASES_NAME=bdr_registry \
   -e DATABASES_USER=bdr -e DATABASES_PASSWORD=bdr \
   -e DJANGO_MIGRATE=yes \
   "$IMAGE" > /dev/null
