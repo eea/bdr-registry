@@ -1,6 +1,15 @@
 Changelog
 =========
 
+1.10.1 - (2026-12-17)
+---------------------
+* Docker image: install the LDAP packages and the security updates over
+  HTTPS (the Jenkins agents get 403 Forbidden on plain HTTP to dhi.io)
+* Docker image: never copy the Jenkins docker login (.docker/) into the image
+* Smoke test: reach Postgres through a short network alias (the Jenkins
+  container names are longer than a DNS label)
+  [dianaboiangiu]
+
 1.10.0 - (2026-12-09)
 ---------------------
 * Upgrade to Python 3.15, Django 6.1 and the latest versions of all packages;
