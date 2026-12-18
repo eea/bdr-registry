@@ -12,7 +12,7 @@ eea.frame==0.5.8
 gunicorn==27.0.1
 psycopg2-binary==2.9.13
 python-ldap==3.4.8
-sentry-sdk==3.0.2
+sentry-sdk==3.1.0
 requests==2.34.2
 simplejson==4.3.0
 six==1.17.0
